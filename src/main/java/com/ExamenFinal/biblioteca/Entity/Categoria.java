@@ -19,7 +19,7 @@ public class Categoria {
 
     //Relación muchos a muchos con Libro
     @ManyToMany(mappedBy = "listaDeCategorias")
-    @JsonIgnoreProperties("listaDeCategorias")
+    @JsonIgnoreProperties({"listaDeCategorias", "listaDeEjemplares"})
     private List<Libro> listaDeLibrosCat;
 
 }

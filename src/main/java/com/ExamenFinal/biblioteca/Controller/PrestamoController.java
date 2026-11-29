@@ -8,6 +8,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.Principal;
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/prestamos")
 @CrossOrigin(origins = "*")
@@ -16,22 +19,29 @@ public class PrestamoController {
     @Autowired
     private PrestamoService prestamoService;
 
-    // NUEVO ENDPOINT: Extrae el Sub(ID) desde el token (Principal)
-    // No lleva @PreAuthorize porque cualquier usuario validado puede ver los suyos.
+    // Lista todos los préstamos (o filtrados por ?estado=ENTREGADO) - Solo Admin
+    @GetMapping
+    @PreAuthorize("hasAuthority('admin:access')")
+    public ResponseEntity<List<PrestamoResponseDTO>> obtenerTodosLosPrestamos(
+            @RequestParam(required = false) String estado) {
+        return ResponseEntity.ok(prestamoService.obtenerTodosLosPrestamos(estado));
+    }
+
+    // Extrae el Sub(ID) desde el token (Principal) para listar los préstamos propios
     @GetMapping("/mis-prestamos")
-    public ResponseEntity<java.util.List<PrestamoResponseDTO>> obtenerMisPrestamos(java.security.Principal principal) {
-        String sub = principal.getName(); // Trae el auth0|xyz... directamente
+    public ResponseEntity<List<PrestamoResponseDTO>> obtenerMisPrestamos(Principal principal) {
+        String sub = principal.getName();
         return ResponseEntity.ok(prestamoService.obtenerPrestamosDeUsuario(sub));
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('admin:access')") // Solo el administrador puede registrar la salida de un libro
+    @PreAuthorize("hasAuthority('admin:access')")
     public ResponseEntity<PrestamoResponseDTO> crearPrestamo(@RequestBody PrestamoRequestDTO dto) {
         return ResponseEntity.ok(prestamoService.crearPrestamo(dto));
     }
 
     @PutMapping("/{id}/devolucion")
-    @PreAuthorize("hasAuthority('admin:access')") // Solo el administrador puede registrar el retorno de un libro
+    @PreAuthorize("hasAuthority('admin:access')")
     public ResponseEntity<PrestamoResponseDTO> procesarDevolucion(@PathVariable Long id) {
         return ResponseEntity.ok(prestamoService.devolverPrestamo(id));
     }

@@ -13,5 +13,11 @@ public class PrestamoResponseDTO {
     private String estado;
     private LocalDate fechaSalida;
     private LocalDate fechaDevolucionPrevista;
-    private String TituloLibro;
+    private LocalDate fechaDevolucionReal;
+    private String tituloLibro;
+    private Long idEjemplar;
+    private String numeroInventario;
+    private String usuarioSub;
+    private String nombreUsuario;
+    private String emailUsuario;
 }

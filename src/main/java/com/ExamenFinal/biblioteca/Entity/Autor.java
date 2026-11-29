@@ -20,6 +20,6 @@ public class Autor {
 
     //Relación muchos a muchos con Libro
     @ManyToMany(mappedBy = "listaDeAutores")
-    @JsonIgnoreProperties("listaDeAutores")
+    @JsonIgnoreProperties({"listaDeAutores", "listaDeEjemplares"})
     private List<Libro> listaDeLibros;
 }

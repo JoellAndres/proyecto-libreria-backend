@@ -10,6 +10,20 @@ import java.util.List;
 public interface ILibroRepository extends JpaRepository<Libro, Long> {
 
     // Busca coincidencias parciales en el título, ignorando mayúsculas/minúsculas
-    public List<Libro> findByTituloContainingIgnoreCase(String titulo);
+    List<Libro> findByTituloContainingIgnoreCase(String titulo);
+
+    // Busca libros que coincidan por título, nombre/apellido de autor o categoría
+    List<Libro> findDistinctByTituloContainingIgnoreCaseOrListaDeAutores_NombreContainingIgnoreCaseOrListaDeAutores_ApellidoContainingIgnoreCaseOrListaDeCategorias_TipoCategoriaContainingIgnoreCase(
+            String titulo,
+            String nombreAutor,
+            String apellidoAutor,
+            String tipoCategoria
+    );
+
+    // Libros asociados a un autor específico
+    List<Libro> findDistinctByListaDeAutores_IdAutor(Long idAutor);
+
+    // Libros asociados a una categoría específica
+    List<Libro> findDistinctByListaDeCategorias_IdCategoria(Long idCategoria);
 
 }

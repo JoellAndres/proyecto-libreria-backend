@@ -1,6 +1,5 @@
 package com.ExamenFinal.biblioteca.Service;
 
-
 import com.ExamenFinal.biblioteca.DTO.PrestamoRequestDTO;
 import com.ExamenFinal.biblioteca.DTO.PrestamoResponseDTO;
 import com.ExamenFinal.biblioteca.Entity.Ejemplar;
@@ -9,12 +8,14 @@ import com.ExamenFinal.biblioteca.Entity.Usuario;
 import com.ExamenFinal.biblioteca.Repository.IEjemplarRepository;
 import com.ExamenFinal.biblioteca.Repository.IPrestamoRepository;
 import com.ExamenFinal.biblioteca.Repository.IUsuarioRepository;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 public class PrestamoService {
@@ -33,14 +34,13 @@ public class PrestamoService {
     private int diasPrestamo;
 
     @Transactional
-    public PrestamoResponseDTO crearPrestamo(PrestamoRequestDTO prestamoReqDTO){
+    public PrestamoResponseDTO crearPrestamo(PrestamoRequestDTO prestamoReqDTO) {
 
         // 1. Buscamos el usuario
         Usuario usuario = usuarioRepo.findById(prestamoReqDTO.getUsuarioSub())
                 .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
 
         // 2. VALIDACIÓN DE MOROSIDAD (Regla de negocio)
-        // Verificamos si tiene libros sin devolver cuya fecha de vencimiento ya pasó
         boolean tieneMorosidad = prestamoRepo.existsByUsuarioAndEstadoAndFechaDevolPrevistaBefore(
                 usuario, "ENTREGADO", LocalDate.now()
         );
@@ -54,7 +54,7 @@ public class PrestamoService {
                 .orElseThrow(() -> new RuntimeException("Ejemplar no encontrado"));
 
         // 4. Chequeo de disponibilidad
-        if(!ejemplar.getDisponible()){
+        if (!ejemplar.getDisponible()) {
             throw new RuntimeException("El ejemplar no se encuentra disponible actualmente.");
         }
 
@@ -63,10 +63,10 @@ public class PrestamoService {
         prestamo.setUsuario(usuario);
         prestamo.setEjemplar(ejemplar);
         prestamo.setFechaSalida(LocalDate.now());
-        prestamo.setFechaDevolPrevista(LocalDate.now().plusDays(diasPrestamo)); // Usamos la variable dinámica
-        prestamo.setEstado("ENTREGADO"); // Sin espacios en blanco
+        prestamo.setFechaDevolPrevista(LocalDate.now().plusDays(diasPrestamo));
+        prestamo.setEstado("ENTREGADO");
 
-        // 6. Modifico datos del ejemplar (Hibernate hace el UPDATE automáticamente por el @Transactional)
+        // 6. Modifico datos del ejemplar
         ejemplar.setDisponible(false);
 
         Prestamo prestamoCreado = prestamoRepo.save(prestamo);
@@ -75,49 +75,72 @@ public class PrestamoService {
 
     @Transactional
     public PrestamoResponseDTO devolverPrestamo(Long idPrestamo) {
-        // 1. Buscamos el préstamo en la base de datos
         Prestamo prestamo = prestamoRepo.findById(idPrestamo)
                 .orElseThrow(() -> new RuntimeException("Préstamo no encontrado"));
 
-        // 2. Validamos que no esté devuelto ya
         if ("DEVUELTO".equalsIgnoreCase(prestamo.getEstado())) {
             throw new RuntimeException("Este préstamo ya fue registrado como devuelto anteriormente.");
         }
 
-        // 3. Actualizamos los datos del préstamo
         prestamo.setEstado("DEVUELTO");
         prestamo.setFechaDevolReal(LocalDate.now());
 
-        // 4. Liberamos el ejemplar para que vuelva a estar disponible en la biblioteca
         Ejemplar ejemplar = prestamo.getEjemplar();
         ejemplar.setDisponible(true);
         ejemplarRepo.save(ejemplar);
 
-        // Al tener @Transactional, Spring hace los UPDATE de Préstamo y Ejemplar automáticamente.
         return convertirResponseDTO(prestamo);
     }
 
-    // NUEVO METODO: Trae el historial de préstamos de un usuario específico
+    // Historial de préstamos de un usuario específico
     @Transactional(readOnly = true)
-    public java.util.List<PrestamoResponseDTO> obtenerPrestamosDeUsuario(String sub) {
-        java.util.List<Prestamo> misPrestamos = prestamoRepo.findByUsuario_Auth0Sub(sub);
+    public List<PrestamoResponseDTO> obtenerPrestamosDeUsuario(String sub) {
+        List<Prestamo> misPrestamos = prestamoRepo.findByUsuario_Auth0Sub(sub);
         return misPrestamos.stream()
                 .map(this::convertirResponseDTO)
-                .collect(java.util.stream.Collectors.toList());
+                .collect(Collectors.toList());
     }
 
-    private PrestamoResponseDTO convertirResponseDTO(Prestamo prestamoGuardado){
-        PrestamoResponseDTO prestamoRespDTO = new PrestamoResponseDTO();
-        prestamoRespDTO.setId(prestamoGuardado.getIdPrestamo());
+    // Listado global de préstamos para administradores (opcionalmente filtrado por estado)
+    @Transactional(readOnly = true)
+    public List<PrestamoResponseDTO> obtenerTodosLosPrestamos(String estado) {
+        List<Prestamo> prestamos;
+        if (estado != null && !estado.trim().isEmpty()) {
+            prestamos = prestamoRepo.findByEstadoIgnoreCaseOrderByFechaDevolPrevistaAsc(estado.trim());
+        } else {
+            prestamos = prestamoRepo.findAllByOrderByIdPrestamoDesc();
+        }
+        return prestamos.stream()
+                .map(this::convertirResponseDTO)
+                .collect(Collectors.toList());
+    }
 
-        // ¡IMPORTANTE! Agregamos el setEstado. El frontend de React lo lee para
-        // saber si mostrar el cartel en Verde (DEVUELTO) o Amarillo (ENTREGADO)
-        prestamoRespDTO.setEstado(prestamoGuardado.getEstado());
+    private PrestamoResponseDTO convertirResponseDTO(Prestamo prestamoGuardado) {
+        PrestamoResponseDTO dto = new PrestamoResponseDTO();
+        dto.setId(prestamoGuardado.getIdPrestamo());
+        dto.setEstado(prestamoGuardado.getEstado() != null ? prestamoGuardado.getEstado().trim() : null);
+        dto.setFechaSalida(prestamoGuardado.getFechaSalida());
+        dto.setFechaDevolucionPrevista(prestamoGuardado.getFechaDevolPrevista());
+        dto.setFechaDevolucionReal(prestamoGuardado.getFechaDevolReal());
 
-        prestamoRespDTO.setFechaSalida(prestamoGuardado.getFechaSalida());
-        prestamoRespDTO.setFechaDevolucionPrevista(prestamoGuardado.getFechaDevolPrevista());
-        prestamoRespDTO.setTituloLibro(prestamoGuardado.getEjemplar().getLibro().getTitulo());
+        if (prestamoGuardado.getEjemplar() != null) {
+            dto.setIdEjemplar(prestamoGuardado.getEjemplar().getIdEjemplar());
+            dto.setNumeroInventario(prestamoGuardado.getEjemplar().getNumeroInventario());
+            if (prestamoGuardado.getEjemplar().getLibro() != null) {
+                dto.setTituloLibro(prestamoGuardado.getEjemplar().getLibro().getTitulo());
+            }
+        }
 
-        return prestamoRespDTO;
+        if (prestamoGuardado.getUsuario() != null) {
+            Usuario u = prestamoGuardado.getUsuario();
+            dto.setUsuarioSub(u.getAuth0Sub());
+            String nombre = u.getNombre() != null ? u.getNombre().trim() : "";
+            String apellido = u.getApellido() != null ? u.getApellido().trim() : "";
+            String nombreCompleto = (nombre + " " + apellido).trim();
+            dto.setNombreUsuario(nombreCompleto.isEmpty() ? u.getEmail() : nombreCompleto);
+            dto.setEmailUsuario(u.getEmail());
+        }
+
+        return dto;
     }
 }

@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Getter @Setter
@@ -13,6 +14,6 @@ public class LibroResponseDTO {
     private Long id;
     private String titulo;
     private String codigoLibro;
-    private List<String> nombresAutores;
-    private List<String> nombresCategorias;
+    private List<String> nombresAutores = new ArrayList<>();
+    private List<String> nombresCategorias = new ArrayList<>();
 }
