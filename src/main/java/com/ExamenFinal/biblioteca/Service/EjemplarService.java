@@ -5,6 +5,7 @@ import com.ExamenFinal.biblioteca.Entity.Ejemplar;
 import com.ExamenFinal.biblioteca.Entity.Libro;
 import com.ExamenFinal.biblioteca.Repository.IEjemplarRepository;
 import com.ExamenFinal.biblioteca.Repository.ILibroRepository;
+import com.ExamenFinal.biblioteca.Repository.IPrestamoRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,15 +19,17 @@ public class EjemplarService {
     private IEjemplarRepository ejemplarRepo;
     @Autowired
     private ILibroRepository libroRepo;
+    @Autowired
+    private IPrestamoRepository prestamoRepo;
 
     @Transactional
-    public EjemplarResponseDTO crearEjemplar(Long idLibro, String numeroInventario){
-        Libro libro = libroRepo.findById(idLibro).orElseThrow(() -> new RuntimeException("El libro no existe"));
+    public EjemplarResponseDTO crearEjemplar(Long idLibro, String numeroInventario) {
+        Libro libro = libroRepo.findById(idLibro)
+                .orElseThrow(() -> new RuntimeException("El libro no existe"));
 
         Ejemplar nuevoEjemplar = new Ejemplar();
         nuevoEjemplar.setLibro(libro);
         nuevoEjemplar.setNumeroInventario(numeroInventario);
-        //Lo damos de alta
         nuevoEjemplar.setDisponible(true);
         nuevoEjemplar.setEstadoConserva("NUEVO");
 
@@ -37,7 +40,6 @@ public class EjemplarService {
 
     @Transactional(readOnly = true)
     public List<EjemplarResponseDTO> obtenerPorLibro(Long idLibro) {
-        
         List<Ejemplar> ejemplares = ejemplarRepo.findByLibro_IdLibro(idLibro);
 
         List<EjemplarResponseDTO> dtos = new ArrayList<>();
@@ -52,19 +54,29 @@ public class EjemplarService {
         Ejemplar ejemplar = ejemplarRepo.findById(idEjemplar)
                 .orElseThrow(() -> new RuntimeException("Ejemplar no encontrado"));
 
-        // Regla de Negocio: No se puede destruir o alterar un libro que no está en la biblioteca
-        if (!ejemplar.getDisponible() && (nuevoEstado.equalsIgnoreCase("DESTRUIDO") || nuevoEstado.equalsIgnoreCase("PERDIDO"))) {
-            throw new RuntimeException("No se puede marcar como destruido/perdido un ejemplar que actualmente está prestado.");
+        if ("DADO_DE_BAJA".equalsIgnoreCase(ejemplar.getEstadoConserva())) {
+            throw new RuntimeException("No se puede modificar un ejemplar que ya fue dado de baja.");
         }
 
-        ejemplar.setEstadoConserva(nuevoEstado);
-
-        // Si administrativamente se declara perdido o destruido, sale de circulación
-        if (nuevoEstado.equalsIgnoreCase("DESTRUIDO") || nuevoEstado.equalsIgnoreCase("PERDIDO")) {
-            ejemplar.setDisponible(false);
+        String estadoNormalizado = nuevoEstado != null ? nuevoEstado.trim().toUpperCase() : "";
+        if (estadoNormalizado.isEmpty()) {
+            throw new RuntimeException("El estado de conservación no puede estar vacío.");
         }
 
-        return convertirADto(ejemplar);
+        boolean estaPrestado = prestamoRepo.existsByEjemplar_IdEjemplarAndEstadoIgnoreCase(idEjemplar, "ENTREGADO");
+
+        // Regla de Negocio: Si el ejemplar está prestado, no se le puede modificar el estado
+        if (estaPrestado) {
+            throw new RuntimeException("No se puede modificar el estado de un ejemplar mientras se encuentra prestado.");
+        }
+
+        boolean fueraDeCirculacion = "DESTRUIDO".equals(estadoNormalizado) || "PERDIDO".equals(estadoNormalizado);
+
+        ejemplar.setEstadoConserva(estadoNormalizado);
+        ejemplar.setDisponible(!fueraDeCirculacion);
+
+        ejemplarRepo.save(ejemplar);
+        return convertirADto(ejemplar, false);
     }
 
     @Transactional
@@ -72,16 +84,26 @@ public class EjemplarService {
         Ejemplar ejemplar = ejemplarRepo.findById(idEjemplar)
                 .orElseThrow(() -> new RuntimeException("Ejemplar no encontrado"));
 
-        // Regla de Negocio: Para dar de baja definitiva, el libro debe estar en nuestro poder
-        if (!ejemplar.getDisponible()) {
+        boolean estaPrestado = prestamoRepo.existsByEjemplar_IdEjemplarAndEstadoIgnoreCase(idEjemplar, "ENTREGADO");
+
+        // Regla de Negocio: Solo se bloquea la baja si el ejemplar tiene un préstamo activo
+        if (estaPrestado) {
             throw new RuntimeException("No podés dar de baja un ejemplar que se encuentra prestado actualmente.");
         }
 
         ejemplar.setDisponible(false);
         ejemplar.setEstadoConserva("DADO_DE_BAJA");
+        ejemplarRepo.save(ejemplar);
     }
 
-    private EjemplarResponseDTO convertirADto(Ejemplar ej){
+    private EjemplarResponseDTO convertirADto(Ejemplar ej) {
+        boolean estaPrestado = prestamoRepo.existsByEjemplar_IdEjemplarAndEstadoIgnoreCase(
+                ej.getIdEjemplar(), "ENTREGADO"
+        );
+        return convertirADto(ej, estaPrestado);
+    }
+
+    private EjemplarResponseDTO convertirADto(Ejemplar ej, boolean estaPrestado) {
         EjemplarResponseDTO dto = new EjemplarResponseDTO();
 
         dto.setIdEjemplar(ej.getIdEjemplar());
@@ -89,10 +111,8 @@ public class EjemplarService {
         dto.setNumeroInventario(ej.getNumeroInventario());
         dto.setDisponible(ej.getDisponible());
         dto.setEstadoConserva(ej.getEstadoConserva());
+        dto.setPrestado(estaPrestado);
 
         return dto;
-
     }
-
-
 }

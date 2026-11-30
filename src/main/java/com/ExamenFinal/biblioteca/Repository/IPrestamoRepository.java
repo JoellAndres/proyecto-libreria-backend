@@ -22,4 +22,7 @@ public interface IPrestamoRepository extends JpaRepository<Prestamo, Long> {
 
     // Trae todos los préstamos ordenados del más reciente al más antiguo
     List<Prestamo> findAllByOrderByIdPrestamoDesc();
+
+    // Verifica si un ejemplar tiene un préstamo activo en un estado dado (ej. "ENTREGADO")
+    boolean existsByEjemplar_IdEjemplarAndEstadoIgnoreCase(Long idEjemplar, String estado);
 }

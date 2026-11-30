@@ -12,4 +12,5 @@ public class EjemplarResponseDTO {
     private String numeroInventario;
     private Boolean disponible;
     private String estadoConserva;
+    private boolean prestado;
 }
